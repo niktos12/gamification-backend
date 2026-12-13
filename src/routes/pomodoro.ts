@@ -9,6 +9,12 @@ const router = Router();
 
 router.use(authRequired);
 
+function localDateKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 function startOfToday(): Date {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -19,7 +25,9 @@ function startOfToday(): Date {
 router.get('/stats', asyncHandler(async (req, res) => {
   const meId = (req as AuthedRequest).userId!;
 
-  const weekStart = new Date(startOfToday().getTime() - 6 * 86400000);
+  const today = startOfToday();
+  const weekStart = new Date(today);
+  weekStart.setDate(today.getDate() - 6);
   const sessions = await db
     .select()
     .from(pomodoroSessions)
@@ -28,18 +36,20 @@ router.get('/stats', asyncHandler(async (req, res) => {
 
   const dayKeys: string[] = [];
   for (let i = 6; i >= 0; i--) {
-    dayKeys.push(new Date(startOfToday().getTime() - i * 86400000).toISOString().slice(0, 10));
+    const date = new Date(today);
+    date.setDate(today.getDate() - i);
+    dayKeys.push(localDateKey(date));
   }
   const minutesByDay = new Map<string, number>(dayKeys.map((d) => [d, 0]));
 
-  const todayStart = startOfToday().getTime();
+  const todayStart = today.getTime();
   let todayFocusCount = 0;
   let todayFocusMinutes = 0;
   let todayBreaks = 0;
   let totalFocusMinutes = 0;
 
   for (const session of sessions) {
-    const dayKey = session.createdAt.toISOString().slice(0, 10);
+    const dayKey = localDateKey(session.createdAt);
     if (session.type === 'focus') {
       totalFocusMinutes += session.minutes;
       if (minutesByDay.has(dayKey)) {
@@ -54,7 +64,7 @@ router.get('/stats', asyncHandler(async (req, res) => {
     }
   }
 
-  res.json({
+  return ({
     todayFocusCount,
     todayFocusMinutes,
     todayBreaks,
@@ -78,7 +88,7 @@ router.post('/sessions', asyncHandler(async (req, res) => {
 
   await db.insert(pomodoroSessions).values({ userId: meId, minutes, type });
 
-  res.json({ ok: true });
+  return ({ ok: true });
 }));
 
 export default router;

@@ -39,7 +39,7 @@ router.get('/', asyncHandler(async (req, res) => {
   const userRows = await db.select().from(users);
   const byId = new Map(userRows.map((u) => [u.id, u]));
 
-  res.json({
+  return ({
     tasks: rows.map((t) => ({
       ...t,
       assignedToName: t.assignedToId != null ? lastNameFirst(byId.get(t.assignedToId)) : '',
@@ -90,7 +90,7 @@ router.post('/', adminRequired, asyncHandler(async (req, res) => {
     })
     .returning();
 
-  res.json({ task });
+  return ({ task });
 }));
 
 /* POST /api/tasks/:id/claim — взять задачу в работу (публичную или назначенную лично) */
@@ -110,7 +110,7 @@ router.post('/:id/claim', asyncHandler(async (req, res) => {
     .where(eq(tasks.id, id))
     .returning();
 
-  res.json({ task: updated });
+  return ({ task: updated });
 }));
 
 /* POST /api/tasks/:id/submit — сдать задачу на проверку */
@@ -124,7 +124,7 @@ router.post('/:id/submit', asyncHandler(async (req, res) => {
   }
 
   const [updated] = await db.update(tasks).set({ status: 'submitted' }).where(eq(tasks.id, id)).returning();
-  res.json({ task: updated });
+  return ({ task: updated });
 }));
 
 /* POST /api/tasks/:id/review — проверка сданной задачи (только админ) */
@@ -151,14 +151,14 @@ router.post('/:id/review', adminRequired, asyncHandler(async (req, res) => {
     await changeBalance(task.claimedById, task.reward, 'task_reward', `Задача «${task.title}» — принято`);
   }
 
-  res.json({ task: updated });
+  return ({ task: updated });
 }));
 
 /* DELETE /api/tasks/:id — удаление задачи (только админ) */
 router.delete('/:id', adminRequired, asyncHandler(async (req, res) => {
   const id = parseId(req.params.id);
   await db.delete(tasks).where(eq(tasks.id, id));
-  res.json({ ok: true });
+  return ({ ok: true });
 }));
 
 export default router;

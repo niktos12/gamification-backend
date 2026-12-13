@@ -15,7 +15,7 @@ async function readSettings(): Promise<Record<string, string>> {
 
 /* GET /api/settings — публичные настройки сайта (без авторизации) */
 router.get('/', asyncHandler(async (_req, res) => {
-  res.json({ settings: await readSettings() });
+  return ({ settings: await readSettings() });
 }));
 
 /* PUT /api/settings — обновление настроек (только админ) */
@@ -36,7 +36,7 @@ router.put('/', authRequired, adminRequired, asyncHandler(async (req, res) => {
       .onConflictDoUpdate({ target: settings.key, set: { value } });
   }
 
-  res.json({ settings: await readSettings() });
+  return ({ settings: await readSettings() });
 }));
 
 export default router;

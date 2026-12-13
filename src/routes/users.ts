@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { badges, tasks, transactions, userBadges, users } from '../db/schema';
 import { asyncHandler, badRequest, notFound, publicUser } from '../lib/helpers';
-import { authRequired } from '../lib/auth';
+import { authRequired, type AuthedRequest } from '../lib/auth';
 
 const router = Router();
 
@@ -36,7 +36,28 @@ async function badgesForUser(userId: number) {
 /* GET /api/users — список активных сотрудников (по убыванию баланса) */
 router.get('/', asyncHandler(async (_req, res) => {
   const rows = await db.select().from(users).where(eq(users.isActive, true)).orderBy(desc(users.balance));
-  res.json({ users: rows.map((u) => publicUser(u)) });
+  return ({ users: rows.map((u) => publicUser(u)) });
+}));
+
+// Widget counts only. Avoid loading all employee records, bids and votes in the room.
+router.get('/me/room', asyncHandler(async (req) => {
+  const id = (req as AuthedRequest).userId!;
+  const today = new Date().toISOString().slice(0, 10);
+  const result = await db.execute(sql`
+    SELECT
+      (SELECT count(*)::int FROM users WHERE is_active) AS employees,
+      (SELECT count(*)::int FROM tasks WHERE status = 'open'
+        AND (scope = 'public' OR assigned_to_id = ${id})) AS tasks,
+      (SELECT count(*)::int FROM surveys s WHERE is_active AND NOT EXISTS
+        (SELECT 1 FROM survey_votes v WHERE v.survey_id = s.id AND v.user_id = ${id})) AS surveys,
+      (SELECT count(*)::int FROM auctions WHERE status = 'active'
+        AND (ends_at = '' OR ends_at >= ${today})) AS auctions,
+      (SELECT place FROM (
+        SELECT id, row_number() OVER (ORDER BY total_earned DESC, id)::int AS place
+        FROM users WHERE is_active
+      ) ranked WHERE id = ${id}) AS rank
+  `);
+  return result.rows[0];
 }));
 
 /* GET /api/users/:id — профиль пользователя с бейджами, активностью и статистикой */
@@ -65,7 +86,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
       .where(and(eq(tasks.claimedById, id), eq(tasks.status, 'completed'))),
   ]);
 
-  res.json({
+  return ({
     user: publicUser(user),
     badges: badgeRows,
     activity,
@@ -81,7 +102,7 @@ router.get('/:id/badges', asyncHandler(async (req, res) => {
   const id = parseId(req.params.id);
   const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, id)).limit(1);
   if (!user) notFound('Пользователь не найден');
-  res.json({ badges: await badgesForUser(id) });
+  return ({ badges: await badgesForUser(id) });
 }));
 
 export default router;

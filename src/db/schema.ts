@@ -1,5 +1,8 @@
 import {
   pgTable,
+  uuid,
+  jsonb,
+  primaryKey,
   serial,
   text,
   integer,
@@ -22,6 +25,7 @@ export const users = pgTable('users', {
   position: varchar('position', { length: 120 }).notNull().default(''),
   department: varchar('department', { length: 120 }).notNull().default(''),
   avatarUrl: text('avatar_url').notNull().default(''),
+  avatarStyle: varchar('avatar_style', { length: 12 }).notNull().default(''),
   bio: text('bio').notNull().default(''),
   phone: varchar('phone', { length: 40 }).notNull().default(''),
   birthDate: varchar('birth_date', { length: 20 }).notNull().default(''),
@@ -285,3 +289,15 @@ export type OrderItem = typeof orderItems.$inferSelect;
 export type Quest = typeof quests.$inferSelect;
 export type Badge = typeof badges.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
+
+export const challengeStepClaims = pgTable('challenge_step_claims', {
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  taskId: integer('task_id').notNull().references(() => challengeTasks.id, { onDelete: 'cascade' }),
+}, table => [primaryKey({ columns: [table.userId, table.taskId] })]);
+
+export const checkoutReceipts = pgTable('checkout_receipts', {
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  requestKey: uuid('request_key').notNull(),
+  receipt: jsonb('receipt').notNull(),
+}, table => [primaryKey({ columns: [table.userId, table.requestKey] })]);
+export const appMigrations = pgTable('app_migrations', { name: text('name').primaryKey() });

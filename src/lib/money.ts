@@ -1,58 +1,34 @@
-import { sql, eq } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { users, transactions } from '../db/schema';
 
 export type BalanceChangeType =
-  | 'task_reward'
-  | 'wheel'
-  | 'challenge'
-  | 'quest'
-  | 'survey'
-  | 'purchase'
-  | 'cashback'
-  | 'auction'
-  | 'admin';
+  | 'task_reward' | 'wheel' | 'challenge' | 'quest' | 'survey'
+  | 'purchase' | 'cashback' | 'auction' | 'admin';
 
-/**
- * Adjusts a user balance and records a transaction entry.
- * Positive amount increases balance (and totalEarned), negative decreases it.
- * Returns the updated user record.
- */
-export async function changeBalance(
-  userId: number,
-  amount: number,
-  type: BalanceChangeType,
-  description: string
-) {
-  const patch: Record<string, unknown> = {
-    balance: sql`${users.balance} + ${amount}`,
-  };
-  if (amount > 0) {
-    patch.totalEarned = sql`${users.totalEarned} + ${amount}`;
+/** Atomic debit/credit and ledger write, supported by Neon HTTP and PGlite. */
+export async function changeBalance(userId: number, amount: number, type: BalanceChangeType, description: string) {
+  if (!Number.isSafeInteger(amount) || Math.abs(amount) > 2147483647) {
+    throw Object.assign(new Error('Сумма должна быть целым числом в допустимом диапазоне'), { status: 400 });
   }
-
-  const [updated] = await db
-    .update(users)
-    .set(patch)
-    .where(eq(users.id, userId))
-    .returning();
-
-  if (!updated) throw Object.assign(new Error('Пользователь не найден'), { status: 404 });
-  if (updated.balance < 0) {
-    // roll back to keep balance non-negative
-    await db
-      .update(users)
-      .set({ balance: sql`${users.balance} - ${amount}` })
-      .where(eq(users.id, userId));
-    throw Object.assign(new Error('Недостаточно коинов на балансе'), { status: 400 });
+  const result = await db.execute(sql`
+    WITH updated AS (
+      UPDATE users
+      SET balance = balance + ${amount},
+          total_earned = total_earned + ${Math.max(amount, 0)}
+      WHERE id = ${userId} AND balance + ${amount} >= 0
+      RETURNING id, balance, total_earned
+    ), recorded AS (
+      INSERT INTO transactions (user_id, amount, type, description)
+      SELECT id, ${amount}, ${type}, ${description} FROM updated
+      RETURNING user_id
+    )
+    SELECT updated.id, updated.balance, updated.total_earned AS "totalEarned"
+    FROM updated JOIN recorded ON recorded.user_id = updated.id
+  `);
+  const updated = result.rows[0] as { id: number; balance: number; totalEarned: number } | undefined;
+  if (!updated) {
+    const existing = await db.execute(sql`SELECT id FROM users WHERE id = ${userId}`);
+    throw Object.assign(new Error(existing.rows.length ? 'Недостаточно коинов на балансе' : 'Пользователь не найден'), { status: existing.rows.length ? 400 : 404 });
   }
-
-  await db.insert(transactions).values({
-    userId,
-    amount,
-    type,
-    description,
-  });
-
   return updated;
 }

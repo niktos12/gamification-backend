@@ -20,6 +20,13 @@ function toInt(value: unknown): number | null {
   return typeof num === 'number' && Number.isInteger(num) ? num : null;
 }
 
+// Public storefront exposes only display fields for in-stock rewards.
+router.get('/showcase', asyncHandler(async () => {
+  const rows = await db.select({ id: products.id, title: products.title, price: products.price, imageUrl: products.imageUrl })
+    .from(products).where(sql`${products.stock} > 0`).orderBy(asc(products.id)).limit(3);
+  return { products: rows };
+}));
+
 /* GET /api/products — каталог с фильтрами ?category=&search= */
 router.get('/', authRequired, asyncHandler(async (req, res) => {
   const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
@@ -44,7 +51,7 @@ router.get('/', authRequired, asyncHandler(async (req, res) => {
     .filter((c) => c.length > 0)
     .sort((a, b) => a.localeCompare(b));
 
-  res.json({ products: rows, categories });
+  return ({ products: rows, categories });
 }));
 
 /* GET /api/products/:id — карточка товара */
@@ -52,11 +59,11 @@ router.get('/:id', authRequired, asyncHandler(async (req, res) => {
   const id = parseId(req.params.id);
   const [product] = await db.select().from(products).where(eq(products.id, id)).limit(1);
   if (!product) notFound('Товар не найден');
-  res.json({ product });
+  return ({ product });
 }));
 
 /* POST /api/products — создание товара (только админ) */
-router.post('/', adminRequired, asyncHandler(async (req, res) => {
+router.post('/', authRequired, adminRequired, asyncHandler(async (req, res) => {
   const body = req.body as Record<string, unknown>;
   const title = requireString(body, 'title', 'Название', 200);
   const price = requireInt(body, 'price', 'Цена');
@@ -76,11 +83,11 @@ router.post('/', adminRequired, asyncHandler(async (req, res) => {
     })
     .returning();
 
-  res.json({ product });
+  return ({ product });
 }));
 
 /* PUT /api/products/:id — обновление товара (только админ) */
-router.put('/:id', adminRequired, asyncHandler(async (req, res) => {
+router.put('/:id', authRequired, adminRequired, asyncHandler(async (req, res) => {
   const id = parseId(req.params.id);
   const body = req.body as Record<string, unknown>;
 
@@ -112,17 +119,17 @@ router.put('/:id', adminRequired, asyncHandler(async (req, res) => {
   }
 
   const [updated] = await db.select().from(products).where(eq(products.id, id)).limit(1);
-  res.json({ product: updated });
+  return ({ product: updated });
 }));
 
 /* DELETE /api/products/:id — удаление товара (только админ) */
-router.delete('/:id', adminRequired, asyncHandler(async (req, res) => {
+router.delete('/:id', authRequired, adminRequired, asyncHandler(async (req, res) => {
   const id = parseId(req.params.id);
   const [existing] = await db.select({ id: products.id }).from(products).where(eq(products.id, id)).limit(1);
   if (!existing) notFound('Товар не найден');
 
   await db.delete(products).where(eq(products.id, id));
-  res.json({ ok: true });
+  return ({ ok: true });
 }));
 
 export default router;

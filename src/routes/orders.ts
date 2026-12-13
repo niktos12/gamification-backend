@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { cartItems, orderItems, orders, products, settings, users } from '../db/schema';
 import { asyncHandler, badRequest, notFound, optionalStr } from '../lib/helpers';
@@ -27,6 +27,7 @@ async function loadCart(userId: number) {
       productId: products.id,
       title: products.title,
       price: products.price,
+      stock: products.stock,
     })
     .from(cartItems)
     .innerJoin(products, eq(cartItems.productId, products.id))
@@ -43,7 +44,7 @@ router.get('/', asyncHandler(async (req, res) => {
       ? await db.select().from(orderItems).where(inArray(orderItems.orderId, orderRows.map((o) => o.id)))
       : [];
 
-  res.json({
+  return ({
     orders: orderRows.map((o) => ({
       id: o.id,
       total: o.total,
@@ -63,8 +64,15 @@ router.post('/checkout', asyncHandler(async (req, res) => {
   const body = req.body as Record<string, unknown>;
   const comment = optionalStr(body, 'comment');
 
+  const key = req.get('Idempotency-Key');
+  if (key) {
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(key)) badRequest('Некорректный ключ заказа');
+    const previous = await db.execute(sql`SELECT receipt FROM checkout_receipts WHERE user_id = ${meId} AND request_key = ${key}`);
+    if (previous.rows[0]) return previous.rows[0].receipt;
+  }
   const cartRows = await loadCart(meId);
   if (cartRows.length === 0) badRequest('Корзина пуста');
+  if (cartRows.some(row => row.quantity <= 0 || row.price < 0 || row.quantity > row.stock)) badRequest('Недостаточно товара на складе. Обновите корзину.');
 
   const total = cartRows.reduce((sum, row) => sum + row.price * row.quantity, 0);
 
@@ -88,10 +96,12 @@ router.post('/checkout', asyncHandler(async (req, res) => {
   );
 
   for (const row of cartRows) {
-    await db
+    const reserved = await db
       .update(products)
-      .set({ stock: sql`greatest(${products.stock} - ${row.quantity}, 0)` })
-      .where(eq(products.id, row.productId));
+      .set({ stock: sql`${products.stock} - ${row.quantity}` })
+      .where(and(eq(products.id, row.productId), gte(products.stock, row.quantity)))
+      .returning();
+    if (!reserved.length) badRequest('Недостаточно товара на складе');
   }
 
   await db.delete(cartItems).where(eq(cartItems.userId, meId));
@@ -101,7 +111,7 @@ router.post('/checkout', asyncHandler(async (req, res) => {
   // Кэшбек за заказ
   const settingRows = await db.select().from(settings);
   const cashbackRaw = Number(settingRows.find((s) => s.key === 'cashbackPercent')?.value ?? '10');
-  const percent = Number.isFinite(cashbackRaw) && cashbackRaw > 0 ? cashbackRaw : 10;
+  const percent = Number.isFinite(cashbackRaw) ? Math.min(100, Math.max(0, cashbackRaw)) : 10;
   const cashbackAmount = Math.floor((total * percent) / 100);
   if (cashbackAmount > 0) {
     await changeBalance(meId, cashbackAmount, 'cashback', `Кэшбек ${percent}% за заказ #${order.id}`);
@@ -109,7 +119,7 @@ router.post('/checkout', asyncHandler(async (req, res) => {
 
   const [meAfter] = await db.select().from(users).where(eq(users.id, meId)).limit(1);
 
-  res.json({
+  const receipt = {
     order: {
       id: order.id,
       total: order.total,
@@ -120,7 +130,9 @@ router.post('/checkout', asyncHandler(async (req, res) => {
     },
     balance: meAfter?.balance ?? 0,
     cashback: cashbackAmount,
-  });
+  };
+  if (key) await db.execute(sql`INSERT INTO checkout_receipts (user_id, request_key, receipt) VALUES (${meId}, ${key}, ${JSON.stringify(receipt)}::jsonb)`);
+  return receipt;
 }));
 
 /* GET /api/orders/:id — свой заказ (или любой заказ для админа) */
@@ -134,7 +146,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
 
   const itemRows = await db.select().from(orderItems).where(eq(orderItems.orderId, id));
 
-  res.json({
+  return ({
     order: {
       ...order,
       items: itemRows.map((it) => ({ title: it.title, price: it.price, quantity: it.quantity })),
@@ -152,7 +164,7 @@ router.put('/:id/status', adminRequired, asyncHandler(async (req, res) => {
   const [updated] = await db.update(orders).set({ status }).where(eq(orders.id, id)).returning();
   if (!updated) notFound('Заказ не найден');
 
-  res.json({ order: updated });
+  return ({ order: updated });
 }));
 
 export default router;

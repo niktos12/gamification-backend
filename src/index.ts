@@ -24,6 +24,8 @@ import settingsRoutes from './routes/settings';
 import adminRoutes from './routes/admin';
 
 const app = express();
+app.disable('x-powered-by');
+if (process.env.TRUSTED_PROXIES) app.set('trust proxy', process.env.TRUSTED_PROXIES.split(',').map(ip => ip.trim()));
 
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
@@ -59,9 +61,9 @@ const PORT = Number(process.env.PORT || 3001);
 
 async function bootstrap() {
   await initDb();
-  await seedIfEmpty();
-  app.listen(PORT, () => {
-    console.log(`[api] Dotify Gamification API listening on http://localhost:${PORT} (driver: ${driver})`);
+  if (process.env.NODE_ENV !== 'production') await seedIfEmpty();
+  app.listen(PORT, process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'), () => {
+    console.log(`[api] gametify API listening on http://localhost:${PORT} (driver: ${driver})`);
   });
 }
 

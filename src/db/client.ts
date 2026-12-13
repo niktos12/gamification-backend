@@ -1,42 +1,50 @@
-import { drizzle as drizzleNeon } from 'drizzle-orm/neon-http';
-import { neon } from '@neondatabase/serverless';
+import { drizzle as drizzlePostgres } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { drizzle as drizzleLocal } from 'drizzle-orm/pglite';
 import { PGlite } from '@electric-sql/pglite';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as schema from './schema';
 import path from 'node:path';
 
-/**
- * Database client factory.
- *
- * - If DATABASE_URL is set (e.g. a Vercel Neon connection string), the server
- *   uses the Neon serverless HTTP driver — perfect for serverless deployments.
- * - Otherwise it falls back to an embedded PGlite database (PostgreSQL in
- *   WASM) persisted in ./.pgdata, so the backend runs with zero external
- *   dependencies during local development.
- */
-
 function createDb() {
-  const databaseUrl = process.env.DATABASE_URL || '';
-  const isPostgresUrl = /^(postgres(ql)?:\/\/)|(postgres(ql)?:)/i.test(databaseUrl.trim());
-
-  if (databaseUrl && isPostgresUrl) {
-    const client = neon(databaseUrl.trim());
-    return {
-      db: drizzleNeon(client, { schema }),
-      driver: 'neon' as const,
-    };
+  const url = process.env.DATABASE_URL?.trim();
+  if (url && !/^postgres(ql)?:\/\//i.test(url)) throw new Error('Invalid DATABASE_URL');
+  if (url) {
+    const client = new Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 10000 });
+    return { db: drizzlePostgres(client, { schema }), driver: 'postgres' as const };
   }
-
-  const dataDir = process.env.LOCAL_PG_DIR
-    ? path.resolve(process.env.LOCAL_PG_DIR)
-    : path.resolve(process.cwd(), '.pgdata');
-
-  const client = new PGlite(dataDir);
-  return {
-    db: drizzleLocal(client, { schema }),
-    driver: 'pglite' as const,
-  };
+  if (process.env.NODE_ENV === 'production') throw new Error('Production requires DATABASE_URL');
+  return { db: drizzleLocal(new PGlite(path.resolve(process.env.LOCAL_PG_DIR || '.pgdata')), { schema }), driver: 'pglite' as const };
 }
-
-export const { db, driver } = createDb();
-export type Database = typeof db;
+const connection = createDb();
+const baseDb = connection.db;
+export const driver = connection.driver;
+export type Database = typeof baseDb;
+const context = new AsyncLocalStorage<Database>();
+// All helpers in a request share its transaction, including wallet operations.
+export const db = new Proxy(baseDb, {
+  get(_target, key) {
+    const active = context.getStore() ?? baseDb;
+    const value = Reflect.get(active, key);
+    return typeof value === 'function' ? value.bind(active) : value;
+  },
+});
+function errorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return;
+  if ('code' in error) return String(error.code);
+  return 'cause' in error ? errorCode(error.cause) : undefined;
+}
+/** Serializable isolation protects read-check-write workflows across processes.
+ * Callbacks must only perform database work; external effects belong after commit.
+ */
+export async function withTransaction<T>(work: () => Promise<T>): Promise<T> {
+  if (context.getStore()) return work();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await baseDb.transaction(tx => context.run(tx as unknown as Database, work), { isolationLevel: 'serializable' });
+    } catch (error) {
+      if (!['40001', '40P01'].includes(errorCode(error) ?? '') || attempt >= 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, 10 * (attempt + 1)));
+    }
+  }
+}

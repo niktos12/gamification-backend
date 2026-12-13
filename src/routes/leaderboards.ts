@@ -38,14 +38,14 @@ const BOARDS: BoardDef[] = [
   {
     slug: 'focus',
     title: 'Мастера фокуса',
-    description: 'Суммарные минуты помодоро-сессий',
+    description: 'Минуты фокуса за всё время',
     metric: 'pomodoro_minutes',
   },
 ];
 
 /* GET /api/leaderboards — список доступных лидербордов */
 router.get('/', asyncHandler(async (_req, res) => {
-  res.json({ boards: BOARDS });
+  return ({ boards: BOARDS });
 }));
 
 /* GET /api/leaderboards/:slug — топ-20 активных сотрудников по метрике */
@@ -76,6 +76,7 @@ router.get('/:slug', asyncHandler(async (req, res) => {
         value: sql<number>`coalesce(sum(${pomodoroSessions.minutes}), 0)`.mapWith(Number),
       })
       .from(pomodoroSessions)
+      .where(eq(pomodoroSessions.type, 'focus'))
       .groupBy(pomodoroSessions.userId);
     for (const row of rows) {
       valueByUser.set(row.userId, Number(row.value ?? 0));
@@ -90,13 +91,14 @@ router.get('/:slug', asyncHandler(async (req, res) => {
       position: u.position,
       department: u.department,
       avatarUrl: u.avatarUrl,
+      avatarStyle: u.avatarStyle,
       value: valueByUser.get(u.id) ?? 0,
     }))
-    .sort((a, b) => b.value - a.value)
+    .sort((a, b) => b.value - a.value || a.userId - b.userId)
     .slice(0, 20)
     .map((entry, index) => ({ ...entry, rank: index + 1 }));
 
-  res.json({
+  return ({
     board: { slug: def.slug, title: def.title, description: def.description, metric: def.metric },
     entries,
   });

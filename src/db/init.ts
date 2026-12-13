@@ -27,6 +27,7 @@ const STATEMENTS: string[] = [
     is_active boolean NOT NULL DEFAULT true,
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_style varchar(12) NOT NULL DEFAULT ''`,
   `CREATE TABLE IF NOT EXISTS transactions (
     id serial PRIMARY KEY,
     user_id integer NOT NULL,
@@ -195,10 +196,38 @@ const STATEMENTS: string[] = [
     type varchar(20) NOT NULL DEFAULT 'focus',
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
+  `CREATE TABLE IF NOT EXISTS challenge_step_claims (
+    user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    task_id integer NOT NULL REFERENCES challenge_tasks(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, task_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS app_migrations (name text PRIMARY KEY)`,
+  `WITH first_run AS (
+    INSERT INTO app_migrations(name) VALUES ('backfill_challenge_steps_v1')
+    ON CONFLICT DO NOTHING RETURNING name
+  )
+   INSERT INTO challenge_step_claims (user_id, task_id)
+   SELECT DISTINCT t.user_id, s.id FROM transactions t
+   JOIN users u ON u.id = t.user_id
+   JOIN challenge_tasks s ON true JOIN challenges c ON c.id = s.challenge_id
+   WHERE EXISTS (SELECT 1 FROM first_run) AND t.type = 'challenge' AND t.description = 'Челлендж «' || c.title || '»: ' || s.title
+   ON CONFLICT DO NOTHING`,
+  `CREATE TABLE IF NOT EXISTS checkout_receipts (
+    user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    request_key uuid NOT NULL,
+    receipt jsonb NOT NULL,
+    PRIMARY KEY (user_id, request_key)
+  )`,
   `CREATE TABLE IF NOT EXISTS settings (
     key varchar(100) PRIMARY KEY,
     value text NOT NULL DEFAULT ''
   )`,
+  `WITH first_run AS (
+    INSERT INTO app_migrations(name) VALUES ('rename_default_site_gametify')
+    ON CONFLICT DO NOTHING RETURNING name
+  )
+  UPDATE settings SET value = 'gametify'
+  WHERE key = 'siteName' AND value = 'Dotify' AND EXISTS (SELECT 1 FROM first_run)`,
 ];
 
 export async function initDb(): Promise<void> {

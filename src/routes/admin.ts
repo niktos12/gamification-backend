@@ -80,7 +80,7 @@ router.get('/stats', asyncHandler(async (_req, res) => {
   const balanceRows = await db.select({ balance: users.balance }).from(users);
   const coinsInCirculation = balanceRows.reduce((sum, row) => sum + row.balance, 0);
 
-  res.json({
+  return ({
     usersCount: Number(usersAgg?.value ?? 0),
     tasksOpen: Number(tasksOpenAgg?.value ?? 0),
     tasksInProgress: Number(tasksInProgressAgg?.value ?? 0),
@@ -99,7 +99,7 @@ router.get('/stats', asyncHandler(async (_req, res) => {
 /* GET /api/admin/users — все пользователи с email */
 router.get('/users', asyncHandler(async (_req, res) => {
   const rows = await db.select().from(users).orderBy(desc(users.createdAt));
-  res.json({ users: rows.map((u) => publicUser(u)) });
+  return ({ users: rows.map((u) => publicUser(u)) });
 }));
 
 /* PUT /api/admin/users/:id — обновление профиля и корректировка баланса */
@@ -150,7 +150,7 @@ router.put('/users/:id', asyncHandler(async (req, res) => {
   }
 
   const [updated] = await db.select().from(users).where(eq(users.id, id)).limit(1);
-  res.json({ user: publicUser(updated) });
+  return ({ user: publicUser(updated) });
 }));
 
 /* DELETE /api/admin/users/:id — удаление пользователя со связанными данными */
@@ -173,7 +173,7 @@ router.delete('/users/:id', asyncHandler(async (req, res) => {
   await db.delete(pomodoroSessions).where(eq(pomodoroSessions.userId, id));
   await db.delete(users).where(eq(users.id, id));
 
-  res.json({ ok: true });
+  return ({ ok: true });
 }));
 
 /* GET /api/admin/orders — все заказы с именами покупателей и составом */
@@ -187,7 +187,7 @@ router.get('/orders', asyncHandler(async (_req, res) => {
       ? await db.select().from(orderItems).where(inArray(orderItems.orderId, orderRows.map((o) => o.id)))
       : [];
 
-  res.json({
+  return ({
     orders: orderRows.map((o) => ({
       id: o.id,
       userId: o.userId,
@@ -210,7 +210,7 @@ router.get('/tasks', asyncHandler(async (_req, res) => {
     loadUsersMap(),
   ]);
 
-  res.json({
+  return ({
     tasks: taskRows.map((t) => ({
       ...t,
       assignedToName: t.assignedToId != null ? lastNameFirst(userRows.get(t.assignedToId)) : '',

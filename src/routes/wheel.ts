@@ -40,7 +40,7 @@ router.get('/', asyncHandler(async (req, res) => {
     hasSpinToday(meId),
   ]);
 
-  res.json({
+  return ({
     prizes,
     canSpin: !spunToday,
     lastSpin: history[0] ?? null,
@@ -87,7 +87,7 @@ router.post('/spin', asyncHandler(async (req, res) => {
     balance = me?.balance ?? 0;
   }
 
-  res.json({ prize: { label: picked.label, amount: picked.amount, color: picked.color }, balance });
+  return ({ prize: { id: picked.id, label: picked.label, amount: picked.amount, color: picked.color }, balance });
 }));
 
 export default router;

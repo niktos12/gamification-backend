@@ -55,7 +55,7 @@ async function loadCart(userId: number) {
 /* GET /api/cart — текущая корзина пользователя */
 router.get('/', asyncHandler(async (req, res) => {
   const meId = (req as AuthedRequest).userId!;
-  res.json(await loadCart(meId));
+  return (await loadCart(meId));
 }));
 
 /* POST /api/cart — добавить товар в корзину (или увеличить количество) */
@@ -64,7 +64,7 @@ router.post('/', asyncHandler(async (req, res) => {
   const body = req.body as Record<string, unknown>;
   const productId = requireInt(body, 'productId', 'ID товара');
 
-  const [product] = await db.select({ id: products.id }).from(products).where(eq(products.id, productId)).limit(1);
+  const [product] = await db.select({ stock: products.stock }).from(products).where(eq(products.id, productId)).limit(1);
   if (!product) notFound('Товар не найден');
 
   let quantity = 1;
@@ -78,10 +78,14 @@ router.post('/', asyncHandler(async (req, res) => {
   }
 
   const [existing] = await db
-    .select({ id: cartItems.id })
+    .select({ id: cartItems.id, quantity: cartItems.quantity })
     .from(cartItems)
     .where(and(eq(cartItems.userId, meId), eq(cartItems.productId, productId)))
     .limit(1);
+
+  const totalQuantity = (existing?.quantity ?? 0) + quantity;
+  if (totalQuantity > product.stock) badRequest('Недостаточно товара на складе');
+  if (totalQuantity > 99) badRequest('В корзине может быть до 99 единиц одного товара');
 
   if (existing) {
     await db
@@ -92,7 +96,7 @@ router.post('/', asyncHandler(async (req, res) => {
     await db.insert(cartItems).values({ userId: meId, productId, quantity });
   }
 
-  res.json(await loadCart(meId));
+  return (await loadCart(meId));
 }));
 
 /* PUT /api/cart/:itemId — изменить количество позиции */
@@ -108,15 +112,17 @@ router.put('/:itemId', asyncHandler(async (req, res) => {
   }
 
   const [item] = await db
-    .select({ id: cartItems.id })
+    .select({ stock: products.stock })
     .from(cartItems)
+    .innerJoin(products, eq(cartItems.productId, products.id))
     .where(and(eq(cartItems.id, itemId), eq(cartItems.userId, meId)))
     .limit(1);
   if (!item) notFound('Позиция корзины не найдена');
+  if (quantity > item.stock) badRequest('Недостаточно товара на складе');
 
   await db.update(cartItems).set({ quantity }).where(eq(cartItems.id, itemId));
 
-  res.json(await loadCart(meId));
+  return (await loadCart(meId));
 }));
 
 /* DELETE /api/cart/:itemId — удалить позицию из корзины */
@@ -133,7 +139,7 @@ router.delete('/:itemId', asyncHandler(async (req, res) => {
 
   await db.delete(cartItems).where(eq(cartItems.id, itemId));
 
-  res.json(await loadCart(meId));
+  return (await loadCart(meId));
 }));
 
 export default router;

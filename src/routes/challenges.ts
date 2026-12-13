@@ -37,7 +37,7 @@ router.get('/', asyncHandler(async (req, res) => {
     if (p.userId === meId) myProgress.set(p.challengeId, p.progress);
   }
 
-  res.json({
+  return ({
     challenges: challengeRows.map((c) => ({
       ...c,
       taskCount: taskCounts.get(c.id) ?? 0,
@@ -68,6 +68,11 @@ router.get('/:id', asyncHandler(async (req, res) => {
       .orderBy(desc(challengeParticipations.progress)),
   ]);
 
+  const claimed = await db.execute(sql`
+    SELECT task_id FROM challenge_step_claims WHERE user_id = ${meId}
+      AND task_id IN (SELECT id FROM challenge_tasks WHERE challenge_id = ${id})
+  `);
+  const completed = new Set(claimed.rows.map(row => Number(row.task_id)));
   const myPart = partRows.find((p) => p.userId === meId) ?? null;
 
   let participants: Array<{
@@ -76,6 +81,8 @@ router.get('/:id', asyncHandler(async (req, res) => {
     lastName: string;
     position: string;
     department: string;
+    avatarStyle: string;
+    avatarUrl: string;
     progress: number;
   }> = [];
 
@@ -90,14 +97,16 @@ router.get('/:id', asyncHandler(async (req, res) => {
         lastName: u?.lastName ?? '',
         position: u?.position ?? '',
         department: u?.department ?? '',
+        avatarStyle: u?.avatarStyle ?? '',
+        avatarUrl: u?.avatarUrl ?? '',
         progress: p.progress,
       };
     });
   }
 
-  res.json({
+  return ({
     challenge,
-    tasks: taskRows,
+    tasks: taskRows.map(task => ({ ...task, completed: completed.has(task.id) })),
     participants,
     joined: myPart != null,
     myProgress: myPart ? myPart.progress : null,
@@ -109,9 +118,10 @@ router.post('/:id/join', asyncHandler(async (req, res) => {
   const meId = (req as AuthedRequest).userId!;
   const id = parseId(req.params.id);
 
-  const [challenge] = await db.select({ id: challenges.id }).from(challenges).where(eq(challenges.id, id)).limit(1);
+  const [challenge] = await db.select({ id: challenges.id, status: challenges.status }).from(challenges).where(eq(challenges.id, id)).limit(1);
   if (!challenge) notFound('Челлендж не найден');
 
+  if (challenge.status !== 'active') badRequest('Челлендж завершён');
   const [existing] = await db
     .select({ id: challengeParticipations.id })
     .from(challengeParticipations)
@@ -122,7 +132,7 @@ router.post('/:id/join', asyncHandler(async (req, res) => {
     await db.insert(challengeParticipations).values({ challengeId: id, userId: meId, progress: 0 });
   }
 
-  res.json({ joined: true });
+  return ({ joined: true });
 }));
 
 /* POST /api/challenges/:id/tasks/:taskId/complete — выполнить шаг челленджа */
@@ -148,6 +158,14 @@ router.post('/:id/tasks/:taskId/complete', asyncHandler(async (req, res) => {
     .limit(1);
   if (!challengeTask) notFound('Задача челленджа не найдена');
 
+  if (challenge.status !== 'active') badRequest('Челлендж завершён');
+  const steps = await db.select({ id: challengeTasks.id }).from(challengeTasks).where(eq(challengeTasks.challengeId, id));
+  if (part.progress >= steps.length) badRequest('Все шаги уже выполнены');
+  const claim = await db.execute(sql`
+    INSERT INTO challenge_step_claims (user_id, task_id) VALUES (${meId}, ${taskId})
+    ON CONFLICT DO NOTHING RETURNING task_id
+  `);
+  if (!claim.rows.length) badRequest('Шаг уже выполнен');
   const [updatedPart] = await db
     .update(challengeParticipations)
     .set({ progress: sql`${challengeParticipations.progress} + 1` })
@@ -161,7 +179,7 @@ router.post('/:id/tasks/:taskId/complete', asyncHandler(async (req, res) => {
     `Челлендж «${challenge.title}»: ${challengeTask.title}`,
   );
 
-  res.json({
+  return ({
     progress: updatedPart?.progress ?? part.progress + 1,
     earned: challengeTask.reward,
     balance: updatedUser.balance,
@@ -200,7 +218,7 @@ router.post('/', adminRequired, asyncHandler(async (req, res) => {
     await db.insert(challengeTasks).values(taskValues);
   }
 
-  res.json({ challenge });
+  return ({ challenge });
 }));
 
 /* PUT /api/challenges/:id — обновление челленджа (только админ) */
@@ -232,7 +250,7 @@ router.put('/:id', adminRequired, asyncHandler(async (req, res) => {
   }
 
   const [updated] = await db.select().from(challenges).where(eq(challenges.id, id)).limit(1);
-  res.json({ challenge: updated });
+  return ({ challenge: updated });
 }));
 
 /* DELETE /api/challenges/:id — удаление челленджа со связями (только админ) */
@@ -246,7 +264,7 @@ router.delete('/:id', adminRequired, asyncHandler(async (req, res) => {
   await db.delete(challengeParticipations).where(eq(challengeParticipations.challengeId, id));
   await db.delete(challenges).where(eq(challenges.id, id));
 
-  res.json({ ok: true });
+  return ({ ok: true });
 }));
 
 export default router;

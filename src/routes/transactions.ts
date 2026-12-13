@@ -16,7 +16,7 @@ router.get('/my', authRequired, asyncHandler(async (req, res) => {
     .where(eq(transactions.userId, meId))
     .orderBy(desc(transactions.createdAt))
     .limit(50);
-  res.json({ transactions: rows });
+  return ({ transactions: rows });
 }));
 
 export default router;

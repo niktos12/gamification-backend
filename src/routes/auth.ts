@@ -1,11 +1,14 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/client';
-import { transactions, users } from '../db/schema';
+import { transactions, userBadges, users } from '../db/schema';
 import { asyncHandler, badRequest, HttpError, notFound, publicUser } from '../lib/helpers';
 import { authRequired, hashPassword, signToken, verifyPassword, AuthedRequest } from '../lib/auth';
 
 const router = Router();
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Слишком много попыток. Попробуйте через 15 минут.' } });
+router.use(['/login', '/register'], authLimiter);
 
 const WELCOME_BONUS = 300;
 
@@ -17,8 +20,9 @@ router.post('/register', asyncHandler(async (req, res) => {
   const firstName = typeof body.firstName === 'string' ? body.firstName.trim().slice(0, 100) : '';
   const lastName = typeof body.lastName === 'string' ? body.lastName.trim().slice(0, 100) : '';
 
-  if (!email || !email.includes('@')) badRequest('Укажите корректный email');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) badRequest('Укажите корректный email');
   if (password.length < 6) badRequest('Пароль должен содержать минимум 6 символов');
+  if (Buffer.byteLength(password, 'utf8') > 72) badRequest('Пароль слишком длинный (максимум 72 байта UTF-8)');
   if (!firstName) badRequest('Укажите имя');
 
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
@@ -28,10 +32,11 @@ router.post('/register', asyncHandler(async (req, res) => {
     .insert(users)
     .values({
       email,
-      passwordHash: hashPassword(password),
+      passwordHash: await hashPassword(password),
       firstName,
       lastName,
       role: 'employee',
+      isActive: process.env.NODE_ENV !== 'production',
       balance: WELCOME_BONUS,
       totalEarned: WELCOME_BONUS,
     })
@@ -44,7 +49,8 @@ router.post('/register', asyncHandler(async (req, res) => {
     description: 'Приветственный бонус за регистрацию',
   });
 
-  res.json({ token: signToken({ userId: created.id, role: created.role }), user: publicUser(created) });
+  if (!created.isActive) return { pendingApproval: true };
+  return { token: signToken({ userId: created.id, role: created.role }), user: publicUser(created) };
 }));
 
 /* POST /api/auth/login — вход в систему */
@@ -56,11 +62,11 @@ router.post('/login', asyncHandler(async (req, res) => {
   if (!email || !password) badRequest('Укажите email и пароль');
 
   const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  if (!user || !verifyPassword(password, user.passwordHash)) {
+  if (!user || !user.isActive || (process.env.NODE_ENV === 'production' && user.email.endsWith('@dotify.local')) || !(await verifyPassword(password, user.passwordHash))) {
     throw new HttpError(401, 'Неверный email или пароль');
   }
 
-  res.json({ token: signToken({ userId: user.id, role: user.role }), user: publicUser(user) });
+  return ({ token: signToken({ userId: user.id, role: user.role }), user: publicUser(user) });
 }));
 
 /* GET /api/auth/me — текущий пользователь */
@@ -68,7 +74,7 @@ router.get('/me', authRequired, asyncHandler(async (req, res) => {
   const meId = (req as AuthedRequest).userId!;
   const [user] = await db.select().from(users).where(eq(users.id, meId)).limit(1);
   if (!user) notFound('Пользователь не найден');
-  res.json({ user: publicUser(user) });
+  return ({ user: publicUser(user) });
 }));
 
 /* PUT /api/auth/me — обновление профиля */
@@ -84,6 +90,7 @@ router.put('/me', authRequired, asyncHandler(async (req, res) => {
     telegram: string;
     bio: string;
     position: string;
+    avatarStyle: string;
   }> = {};
 
   if (typeof body.firstName === 'string') patch.firstName = body.firstName.trim().slice(0, 100);
@@ -97,13 +104,28 @@ router.put('/me', authRequired, asyncHandler(async (req, res) => {
   const [current] = await db.select().from(users).where(eq(users.id, meId)).limit(1);
   if (!current) notFound('Пользователь не найден');
 
+  // Style stores a pattern index and a palette index, independently of uploaded photos.
+  if (body.avatarStyle !== undefined && body.avatarStyle !== current.avatarStyle) {
+    const style = body.avatarStyle;
+    if (typeof style !== 'string' || (style !== '' && !/^[0-2]:[0-4]$/.test(style))) {
+      badRequest('Неизвестный стиль аватара');
+    }
+    const pattern = Number(style[0] ?? 0);
+    if (pattern > 0) {
+      const badges = await db.select({ id: userBadges.badgeId }).from(userBadges)
+        .where(eq(userBadges.userId, meId)).limit(3);
+      if (badges.length < (pattern === 1 ? 1 : 3)) badRequest('Узор ещё не открыт');
+    }
+    patch.avatarStyle = style;
+  }
+
   let updated = current;
   if (Object.keys(patch).length > 0) {
     const [row] = await db.update(users).set(patch).where(eq(users.id, meId)).returning();
     if (row) updated = row;
   }
 
-  res.json({ user: publicUser(updated) });
+  return ({ user: publicUser(updated) });
 }));
 
 export default router;

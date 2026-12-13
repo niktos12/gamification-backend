@@ -1,5 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { User } from '../db/schema';
+import { withTransaction } from '../db/client';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -10,18 +11,24 @@ export class HttpError extends Error {
 type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
 
 /** Wraps an async route handler so thrown errors reach the error middleware. */
-export function asyncHandler(fn: AsyncHandler): RequestHandler {
+export function asyncHandler(fn: AsyncHandler, transactional = false): RequestHandler {
   return (req, res, next) => {
-    Promise.resolve(fn(req, res, next)).catch(next);
+    const work = () => fn(req, res, next);
+    const result = transactional || !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+      ? withTransaction(work) : Promise.resolve().then(work);
+    // Send only after COMMIT; a failed commit must never appear successful.
+    result.then(body => res.json(body)).catch(next);
   };
 }
+
+export const transactionalHandler = (fn: AsyncHandler) => asyncHandler(fn, true);
 
 export function errorMiddleware(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
   const status =
     typeof err === 'object' && err !== null && 'status' in err && typeof (err as { status: unknown }).status === 'number'
       ? (err as { status: number }).status
       : 500;
-  const message = err instanceof Error ? err.message : 'Внутренняя ошибка сервера';
+  const message = status < 500 && err instanceof Error ? err.message : 'Внутренняя ошибка сервера';
   if (status >= 500) console.error('[api:error]', err);
   res.status(status).json({ error: message });
 }

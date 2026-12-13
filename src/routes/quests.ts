@@ -48,7 +48,7 @@ router.get('/', asyncHandler(async (req, res) => {
   const completedCount = list.filter((q) => q.completed).length;
   const progressPercent = total > 0 ? Math.round((completedCount / total) * 100) : 0;
 
-  res.json({ quests: list, completedCount, total, progressPercent });
+  return ({ quests: list, completedCount, total, progressPercent });
 }));
 
 /* POST /api/quests/:id/complete — выполнить квест (награда начисляется один раз) */
@@ -87,7 +87,7 @@ router.post('/:id/complete', asyncHandler(async (req, res) => {
   const done = await completedQuestIds(meId);
   const allCompleted = allQuestRows.length > 0 && allQuestRows.every((q) => done.has(q.id));
 
-  res.json({
+  return ({
     quest: { ...quest, completed: true, completedAt },
     allCompleted,
     balance,

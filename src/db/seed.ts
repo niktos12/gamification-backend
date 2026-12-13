@@ -460,7 +460,7 @@ export async function seedIfEmpty(): Promise<void> {
     { title: 'Панама', description: 'Лёгкая летняя панама с вышитым логотипом. Размеры: S/M/L.', price: 250, imageUrl: '/img/products/panama.png', category: 'Мерч', stock: 25 },
     { title: 'Худи Team Black', description: 'Утеплённое худи с крупным принтом на спине. Унисекс.', price: 700, imageUrl: '/img/products/hoodie.png', category: 'Мерч', stock: 12 },
     { title: 'Кружка-термос', description: 'Держит тепло 6 часов. Матовый корпус цвета «мятный туман».', price: 320, imageUrl: '/img/products/mug.png', category: 'Мерч', stock: 30 },
-    { title: 'Сертификат Ozon 1000', description: 'Электронный сертификат на 1000 рублей. Приходит в Telegram в течение часа.', price: 900, imageUrl: '/img/products/cert.png', category: 'Сертификаты', stock: 50 },
+    { title: 'Сертификат Ozon 1000', description: 'Электронный сертификат на 1000 рублей.', price: 900, imageUrl: '/img/products/cert.png', category: 'Сертификаты', stock: 50 },
     { title: 'Обед с директором', description: 'Обед в ресторане с CEO компании. Любые вопросы, любые темы.', price: 1200, imageUrl: '/img/products/lunch.png', category: 'Впечатления', stock: 3 },
     { title: 'Дополнительный выходной', description: 'Один дополнительный день отдыха в удобную дату (согласовать с руководителем).', price: 1500, imageUrl: '/img/products/dayoff.png', category: 'Впечатления', stock: 10 },
     { title: 'Мастер-класс по жонглированию', description: 'Групповое занятие с тренером. 4 места на поток.', price: 500, imageUrl: '/img/products/masterclass.png', category: 'Впечатления', stock: 4 },
@@ -532,7 +532,7 @@ export async function seedIfEmpty(): Promise<void> {
 
   /* --------------------------- settings --------------------------- */
   await db.insert(settings).values([
-    { key: 'siteName', value: 'Dotify' },
+    { key: 'siteName', value: 'gametify' },
     { key: 'siteTagline', value: 'Корпоративная геймификация' },
     { key: 'heroTitle', value: 'Игровая платформа для твоей команды' },
     { key: 'heroSubtitle', value: 'Выполняй задания, зарабатывай баллы, открывай награды и поднимайся в рейтинге компании.' },

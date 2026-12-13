@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { and, desc, eq, lt, ne } from 'drizzle-orm';
 import { db } from '../db/client';
 import { auctionBids, auctions, users } from '../db/schema';
-import { asyncHandler, badRequest, notFound, optionalStr, requireInt, requireString } from '../lib/helpers';
+import { transactionalHandler, badRequest, notFound, optionalStr, requireInt, requireString } from '../lib/helpers';
 import { changeBalance } from '../lib/money';
 import { adminRequired, authRequired, AuthedRequest } from '../lib/auth';
 
@@ -52,7 +52,7 @@ async function closeExpiredAuctions(): Promise<void> {
 }
 
 /* GET /api/auctions — все аукционы */
-router.get('/', asyncHandler(async (_req, res) => {
+router.get('/', transactionalHandler(async (_req, res) => {
   await closeExpiredAuctions();
 
   const [rows, userRows] = await Promise.all([
@@ -61,7 +61,7 @@ router.get('/', asyncHandler(async (_req, res) => {
   ]);
   const byId = new Map(userRows.map((u) => [u.id, u]));
 
-  res.json({
+  return ({
     auctions: rows.map((a) => ({
       ...a,
       highestBidderName: a.highestBidderId != null ? fullName(byId.get(a.highestBidderId)) : '',
@@ -70,7 +70,7 @@ router.get('/', asyncHandler(async (_req, res) => {
 }));
 
 /* GET /api/auctions/:id — аукцион со ставками */
-router.get('/:id', asyncHandler(async (req, res) => {
+router.get('/:id', transactionalHandler(async (req, res) => {
   await closeExpiredAuctions();
   const id = parseId(req.params.id);
 
@@ -83,7 +83,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
   ]);
   const byId = new Map(userRows.map((u) => [u.id, u]));
 
-  res.json({
+  return ({
     auction: {
       ...auction,
       highestBidderName: auction.highestBidderId != null ? fullName(byId.get(auction.highestBidderId)) : '',
@@ -98,7 +98,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
 }));
 
 /* POST /api/auctions/:id/bid — сделать ставку */
-router.post('/:id/bid', asyncHandler(async (req, res) => {
+router.post('/:id/bid', transactionalHandler(async (req, res) => {
   const meId = (req as AuthedRequest).userId!;
   await closeExpiredAuctions();
   const id = parseId(req.params.id);
@@ -124,11 +124,11 @@ router.post('/:id/bid', asyncHandler(async (req, res) => {
     .where(eq(auctions.id, id))
     .returning();
 
-  res.json({ auction: updated });
+  return ({ auction: updated });
 }));
 
 /* POST /api/auctions — создание аукциона (только админ) */
-router.post('/', adminRequired, asyncHandler(async (req, res) => {
+router.post('/', adminRequired, transactionalHandler(async (req, res) => {
   const body = req.body as Record<string, unknown>;
   const title = requireString(body, 'title', 'Название', 200);
   const startPrice = requireInt(body, 'startPrice', 'Стартовая цена');
@@ -146,11 +146,11 @@ router.post('/', adminRequired, asyncHandler(async (req, res) => {
     })
     .returning();
 
-  res.json({ auction });
+  return ({ auction });
 }));
 
 /* PUT /api/auctions/:id — обновление аукциона (только админ) */
-router.put('/:id', adminRequired, asyncHandler(async (req, res) => {
+router.put('/:id', adminRequired, transactionalHandler(async (req, res) => {
   const id = parseId(req.params.id);
   const body = req.body as Record<string, unknown>;
 
@@ -168,11 +168,11 @@ router.put('/:id', adminRequired, asyncHandler(async (req, res) => {
   }
 
   const [updated] = await db.select().from(auctions).where(eq(auctions.id, id)).limit(1);
-  res.json({ auction: updated });
+  return ({ auction: updated });
 }));
 
 /* DELETE /api/auctions/:id — удаление аукциона со ставками (только админ) */
-router.delete('/:id', adminRequired, asyncHandler(async (req, res) => {
+router.delete('/:id', adminRequired, transactionalHandler(async (req, res) => {
   const id = parseId(req.params.id);
 
   const [existing] = await db.select({ id: auctions.id }).from(auctions).where(eq(auctions.id, id)).limit(1);
@@ -181,7 +181,7 @@ router.delete('/:id', adminRequired, asyncHandler(async (req, res) => {
   await db.delete(auctionBids).where(eq(auctionBids.auctionId, id));
   await db.delete(auctions).where(eq(auctions.id, id));
 
-  res.json({ ok: true });
+  return ({ ok: true });
 }));
 
 export default router;

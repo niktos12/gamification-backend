@@ -52,7 +52,7 @@ router.get('/', asyncHandler(async (req, res) => {
     optionsBySurvey.set(option.surveyId, list);
   }
 
-  res.json({
+  return ({
     surveys: surveyRows.map((s) => ({
       ...s,
       options: (optionsBySurvey.get(s.id) ?? []).map((o) => ({
@@ -96,7 +96,7 @@ router.post('/:id/vote', asyncHandler(async (req, res) => {
   await db.insert(surveyVotes).values({ surveyId: id, optionId, userId: meId });
 
   const updated = await changeBalance(meId, VOTE_REWARD, 'survey', `Голосование: ${survey.title}`);
-  res.json({ ok: true, balance: updated.balance });
+  return ({ ok: true, balance: updated.balance });
 }));
 
 /* POST /api/surveys — создание опроса с вариантами (только админ) */
@@ -115,7 +115,7 @@ router.post('/', adminRequired, asyncHandler(async (req, res) => {
     .insert(surveyOptions)
     .values(options.map((text, index) => ({ surveyId: survey.id, text, sortOrder: index })));
 
-  res.json({ survey });
+  return ({ survey });
 }));
 
 /* PUT /api/surveys/:id — обновление опроса, с заменой вариантов (только админ) */
@@ -146,7 +146,7 @@ router.put('/:id', adminRequired, asyncHandler(async (req, res) => {
   }
 
   const [updated] = await db.select().from(surveys).where(eq(surveys.id, id)).limit(1);
-  res.json({ survey: updated });
+  return ({ survey: updated });
 }));
 
 /* DELETE /api/surveys/:id — удаление опроса с вариантами и голосами (только админ) */
@@ -160,7 +160,7 @@ router.delete('/:id', adminRequired, asyncHandler(async (req, res) => {
   await db.delete(surveyOptions).where(eq(surveyOptions.surveyId, id));
   await db.delete(surveys).where(eq(surveys.id, id));
 
-  res.json({ ok: true });
+  return ({ ok: true });
 }));
 
 export default router;
