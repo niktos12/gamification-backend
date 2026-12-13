@@ -1,5 +1,8 @@
 .pgdata
 node_modules
-.env
+.env*
+!.env.example
+.vercel/
+.railway/
 dist/
 tmp/

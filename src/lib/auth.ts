@@ -1,3 +1,4 @@
+import { production } from './environment';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
@@ -6,7 +7,7 @@ import { users } from '../db/schema';
 import { eq } from 'drizzle-orm';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-dotify';
-if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || JWT_SECRET === 'dev-secret-dotify' || JWT_SECRET.length < 32)) {
+if (production && (!process.env.JWT_SECRET || JWT_SECRET === 'dev-secret-dotify' || JWT_SECRET.length < 32)) {
   throw new Error('Production requires a unique JWT_SECRET of at least 32 characters');
 }
 
@@ -53,7 +54,7 @@ export function authRequired(req: Request, _res: Response, next: NextFunction): 
   db.select({ id: users.id, role: users.role, email: users.email, isActive: users.isActive })
     .from(users).where(eq(users.id, payload.userId)).limit(1)
     .then(([user]) => {
-      if (!user || !user.isActive || (process.env.NODE_ENV === 'production' && user.email.endsWith('@dotify.local'))) throw new UnauthorizedError('Аккаунт недоступен');
+      if (!user || !user.isActive || (production && user.email.endsWith('@dotify.local'))) throw new UnauthorizedError('Аккаунт недоступен');
       (req as AuthedRequest).userId = user.id;
       (req as AuthedRequest).userRole = user.role;
       next();

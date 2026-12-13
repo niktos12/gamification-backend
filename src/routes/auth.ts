@@ -1,3 +1,4 @@
+import { production } from '../lib/environment';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
@@ -36,7 +37,7 @@ router.post('/register', asyncHandler(async (req, res) => {
       firstName,
       lastName,
       role: 'employee',
-      isActive: process.env.NODE_ENV !== 'production',
+      isActive: !production,
       balance: WELCOME_BONUS,
       totalEarned: WELCOME_BONUS,
     })
@@ -62,7 +63,7 @@ router.post('/login', asyncHandler(async (req, res) => {
   if (!email || !password) badRequest('Укажите email и пароль');
 
   const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  if (!user || !user.isActive || (process.env.NODE_ENV === 'production' && user.email.endsWith('@dotify.local')) || !(await verifyPassword(password, user.passwordHash))) {
+  if (!user || !user.isActive || (production && user.email.endsWith('@dotify.local')) || !(await verifyPassword(password, user.passwordHash))) {
     throw new HttpError(401, 'Неверный email или пароль');
   }
 

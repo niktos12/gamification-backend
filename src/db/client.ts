@@ -1,3 +1,4 @@
+import { production } from '../lib/environment';
 import { drizzle as drizzlePostgres } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { drizzle as drizzleLocal } from 'drizzle-orm/pglite';
@@ -13,7 +14,7 @@ function createDb() {
     const client = new Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 10000 });
     return { db: drizzlePostgres(client, { schema }), driver: 'postgres' as const };
   }
-  if (process.env.NODE_ENV === 'production') throw new Error('Production requires DATABASE_URL');
+  if (production) throw new Error('Production requires DATABASE_URL');
   return { db: drizzleLocal(new PGlite(path.resolve(process.env.LOCAL_PG_DIR || '.pgdata')), { schema }), driver: 'pglite' as const };
 }
 const connection = createDb();

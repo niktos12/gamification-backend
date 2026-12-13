@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { db } from './client';
+import { db, driver } from './client';
 
 /**
  * Idempotent schema bootstrap. Runs on every server start.
@@ -231,7 +231,22 @@ const STATEMENTS: string[] = [
 ];
 
 export async function initDb(): Promise<void> {
-  for (const statement of STATEMENTS) {
-    await db.execute(sql.raw(statement));
-  }
+  await db.transaction(async tx => {
+    if (driver === 'postgres') {
+      // Both deployments may start at once. Serialize DDL across hosts, and
+      // skip it on warm schema versions to avoid dozens of remote round trips.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(281047641)`);
+      const table = await tx.execute(sql`SELECT to_regclass('app_migrations') AS migrations`);
+      if (table.rows[0]?.migrations) {
+        const version = await tx.execute(sql`SELECT 1 FROM app_migrations WHERE name = 'gametify_schema_v1'`);
+        if (version.rows.length) return;
+      }
+    }
+    for (const statement of STATEMENTS) {
+      await tx.execute(sql.raw(statement));
+    }
+    if (driver === 'postgres') {
+      await tx.execute(sql`INSERT INTO app_migrations (name) VALUES ('gametify_schema_v1') ON CONFLICT DO NOTHING`);
+    }
+  });
 }

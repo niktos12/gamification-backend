@@ -35,7 +35,12 @@ async function closeExpiredAuctions(): Promise<void> {
     .where(and(eq(auctions.status, 'active'), ne(auctions.endsAt, ''), lt(auctions.endsAt, today)));
 
   for (const auction of expired) {
-    await db.update(auctions).set({ status: 'finished' }).where(eq(auctions.id, auction.id));
+    // Parallel GETs on two hosts can see the same expired lot. Only the
+    // transaction that actually closes it may charge the winning bidder.
+    const [closed] = await db.update(auctions).set({ status: 'finished' })
+      .where(and(eq(auctions.id, auction.id), eq(auctions.status, 'active')))
+      .returning();
+    if (!closed) continue;
     if (auction.highestBidderId != null) {
       try {
         await changeBalance(

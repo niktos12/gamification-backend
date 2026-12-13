@@ -1,9 +1,10 @@
-import 'dotenv/config';
+import { production } from './lib/environment';
 import express from 'express';
-import cors from 'cors';
+import { sql } from 'drizzle-orm';
+import { frontendCors } from './lib/cors';
 import { initDb } from './db/init';
 import { seedIfEmpty } from './db/seed';
-import { driver } from './db/client';
+import { db, driver } from './db/client';
 import { errorMiddleware } from './lib/helpers';
 
 import authRoutes from './routes/auth';
@@ -27,11 +28,33 @@ const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUSTED_PROXIES) app.set('trust proxy', process.env.TRUSTED_PROXIES.split(',').map(ip => ip.trim()));
 
-app.use(cors());
+app.use(frontendCors(process.env.CORS_ORIGIN, production));
 app.use(express.json({ limit: '2mb' }));
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, driver, time: new Date().toISOString() });
+let ready: Promise<void> | undefined;
+function initialize() {
+  ready ??= initDb().then(async () => {
+    if (!production && driver === 'pglite') await seedIfEmpty();
+  }).catch(error => {
+    ready = undefined;
+    throw error;
+  });
+  return ready;
+}
+
+// Serverless instances initialize once. Preflights never wake the database.
+app.use((_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  initialize().then(() => next(), () => res.status(503).json({ error: 'База данных недоступна' }));
+});
+
+app.get('/api/health', async (_req, res) => {
+  try {
+    await db.execute(sql`SELECT 1`);
+    res.json({ ok: true, driver, time: new Date().toISOString() });
+  } catch {
+    res.status(503).json({ ok: false, error: 'База данных недоступна' });
+  }
 });
 
 app.use('/api/auth', authRoutes);
@@ -59,15 +82,16 @@ app.use(errorMiddleware);
 
 const PORT = Number(process.env.PORT || 3001);
 
-async function bootstrap() {
-  await initDb();
-  if (process.env.NODE_ENV !== 'production') await seedIfEmpty();
-  app.listen(PORT, process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'), () => {
-    console.log(`[api] gametify API listening on http://localhost:${PORT} (driver: ${driver})`);
+export default app;
+
+if (process.env.VERCEL !== '1') {
+  initialize().then(() => {
+    const host = process.env.HOST || (production ? '0.0.0.0' : '127.0.0.1');
+    app.listen(PORT, host, () => {
+      console.log(`[api] gametify API listening on ${host}:${PORT} (driver: ${driver})`);
+    });
+  }).catch((err) => {
+    console.error('[api] failed to start:', err);
+    process.exit(1);
   });
 }
-
-bootstrap().catch((err) => {
-  console.error('[api] failed to start:', err);
-  process.exit(1);
-});
