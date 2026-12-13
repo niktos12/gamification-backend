@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { db, driver } from './client';
+import { db, driver } from './client.js';
 
 /**
  * Idempotent schema bootstrap. Runs on every server start.

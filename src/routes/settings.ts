@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { db } from '../db/client';
-import { settings } from '../db/schema';
-import { asyncHandler, badRequest } from '../lib/helpers';
-import { adminRequired, authRequired } from '../lib/auth';
+import { db } from '../db/client.js';
+import { settings } from '../db/schema.js';
+import { asyncHandler, badRequest } from '../lib/helpers.js';
+import { adminRequired, authRequired } from '../lib/auth.js';
 
 const router = Router();
 

@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { and, count, eq, isNotNull, sql } from 'drizzle-orm';
-import { db } from '../db/client';
-import { pomodoroSessions, tasks, users } from '../db/schema';
-import { asyncHandler, notFound } from '../lib/helpers';
-import { authRequired } from '../lib/auth';
+import { db } from '../db/client.js';
+import { pomodoroSessions, tasks, users } from '../db/schema.js';
+import { asyncHandler, notFound } from '../lib/helpers.js';
+import { authRequired } from '../lib/auth.js';
 
 const router = Router();
 

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { count, desc, eq, inArray } from 'drizzle-orm';
-import { db } from '../db/client';
+import { db } from '../db/client.js';
 import {
   auctions,
   cartItems,
@@ -18,10 +18,10 @@ import {
   userBadges,
   users,
   wheelSpins,
-} from '../db/schema';
-import { asyncHandler, badRequest, notFound, publicUser } from '../lib/helpers';
-import { changeBalance } from '../lib/money';
-import { adminRequired, authRequired, AuthedRequest } from '../lib/auth';
+} from '../db/schema.js';
+import { asyncHandler, badRequest, notFound, publicUser } from '../lib/helpers.js';
+import { changeBalance } from '../lib/money.js';
+import { adminRequired, authRequired, AuthedRequest } from '../lib/auth.js';
 
 const router = Router();
 

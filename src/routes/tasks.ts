@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { desc, eq, or } from 'drizzle-orm';
-import { db } from '../db/client';
-import { tasks, users } from '../db/schema';
-import { asyncHandler, badRequest, notFound, optionalStr, requireInt, requireString } from '../lib/helpers';
-import { changeBalance } from '../lib/money';
-import { adminRequired, authRequired, AuthedRequest } from '../lib/auth';
+import { db } from '../db/client.js';
+import { tasks, users } from '../db/schema.js';
+import { asyncHandler, badRequest, notFound, optionalStr, requireInt, requireString } from '../lib/helpers.js';
+import { changeBalance } from '../lib/money.js';
+import { adminRequired, authRequired, AuthedRequest } from '../lib/auth.js';
 
 const router = Router();
 

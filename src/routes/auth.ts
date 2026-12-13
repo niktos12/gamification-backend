@@ -1,11 +1,11 @@
-import { production } from '../lib/environment';
+import { production } from '../lib/environment.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
-import { db } from '../db/client';
-import { transactions, userBadges, users } from '../db/schema';
-import { asyncHandler, badRequest, HttpError, notFound, publicUser } from '../lib/helpers';
-import { authRequired, hashPassword, signToken, verifyPassword, AuthedRequest } from '../lib/auth';
+import { db } from '../db/client.js';
+import { transactions, userBadges, users } from '../db/schema.js';
+import { asyncHandler, badRequest, HttpError, notFound, publicUser } from '../lib/helpers.js';
+import { authRequired, hashPassword, signToken, verifyPassword, AuthedRequest } from '../lib/auth.js';
 
 const router = Router();
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Слишком много попыток. Попробуйте через 15 минут.' } });

@@ -1,9 +1,9 @@
-import { production } from './environment';
+import { production } from './environment.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
-import { db } from '../db/client';
-import { users } from '../db/schema';
+import { db } from '../db/client.js';
+import { users } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-dotify';

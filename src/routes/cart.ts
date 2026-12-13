@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { db } from '../db/client';
-import { cartItems, products } from '../db/schema';
-import { asyncHandler, badRequest, notFound, requireInt } from '../lib/helpers';
-import { authRequired, AuthedRequest } from '../lib/auth';
+import { db } from '../db/client.js';
+import { cartItems, products } from '../db/schema.js';
+import { asyncHandler, badRequest, notFound, requireInt } from '../lib/helpers.js';
+import { authRequired, AuthedRequest } from '../lib/auth.js';
 
 const router = Router();
 

@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { sql, eq } from 'drizzle-orm';
-import { db } from './client';
+import { db } from './client.js';
 import {
   users,
   transactions,
@@ -22,7 +22,7 @@ import {
   userBadges,
   pomodoroSessions,
   settings,
-} from './schema';
+} from './schema.js';
 
 const IRIS = '#8b7cf8';
 const LILAC = '#c4b5fd';

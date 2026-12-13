@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { db } from '../db/client';
+import { db } from '../db/client.js';
 
 export type BalanceChangeType =
   | 'task_reward' | 'wheel' | 'challenge' | 'quest' | 'survey'

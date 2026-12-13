@@ -1,10 +1,10 @@
-import { production } from '../lib/environment';
+import { production } from '../lib/environment.js';
 import { drizzle as drizzlePostgres } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { drizzle as drizzleLocal } from 'drizzle-orm/pglite';
 import { PGlite } from '@electric-sql/pglite';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import * as schema from './schema';
+import * as schema from './schema.js';
 import path from 'node:path';
 
 function createDb() {

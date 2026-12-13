@@ -1,6 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import type { User } from '../db/schema';
-import { withTransaction } from '../db/client';
+import type { User } from '../db/schema.js';
+import { withTransaction } from '../db/client.js';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {

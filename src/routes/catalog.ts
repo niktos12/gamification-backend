@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
-import { db } from '../db/client';
-import { products } from '../db/schema';
-import { asyncHandler, badRequest, notFound, optionalStr, requireInt, requireString } from '../lib/helpers';
-import { adminRequired, authRequired } from '../lib/auth';
+import { db } from '../db/client.js';
+import { products } from '../db/schema.js';
+import { asyncHandler, badRequest, notFound, optionalStr, requireInt, requireString } from '../lib/helpers.js';
+import { adminRequired, authRequired } from '../lib/auth.js';
 
 const router = Router();
 
